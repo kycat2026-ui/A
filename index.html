@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a68">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="賓果">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>賓果工具</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--text:#1b2433;--muted:#667085;--line:#e3e8f0;--pri:#1f3a68;--pri-t:#fff;--chip:#e8eefb;--chip-t:#1f3a68;--ok:#157f3d;--bad:#b42318;--warn:#fff4d6}
+@media (prefers-color-scheme:dark){:root{--bg:#10151f;--card:#18202e;--text:#e8edf5;--muted:#9aa6b8;--line:#2a3447;--pri:#6c8fd6;--pri-t:#0c1220;--chip:#25314a;--chip-t:#cfe0ff;--ok:#4cc27c;--bad:#ff8a80;--warn:#3a3118}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Noto Sans TC","PingFang TC",sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{background:var(--pri);color:var(--pri-t);padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px;margin:0}
+header button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:8px;padding:4px 10px;font-size:13px}
+main{padding:16px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 8px;color:var(--muted);font-weight:600}
+.note{background:var(--warn);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--chip);color:var(--chip-t);border-radius:999px;min-width:38px;text-align:center;padding:4px 8px;font-weight:700;font-variant-numeric:tabular-nums}
+.chip.big{font-size:20px;min-width:48px;padding:6px 10px}
+.chip.hit{background:var(--ok);color:#fff}
+button.p{background:var(--pri);color:var(--pri-t);border:0;border-radius:10px;padding:10px 14px;font-size:15px;font-weight:600}
+button.s{background:var(--chip);color:var(--chip-t);border:0;border-radius:10px;padding:8px 12px;font-size:14px}
+button:disabled{opacity:.5}
+input,textarea,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font-size:16px;margin:4px 0 10px}
+label{font-size:13px;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--muted);font-size:13px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;padding:12px 4px;font-size:14px;color:var(--muted)}
+nav button.on{color:var(--pri);font-weight:700}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;max-width:90%;z-index:9}
+.mono{font-variant-numeric:tabular-nums;word-break:break-all}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const SB_URL = "https://alhnvxdxkvbkglulejnf.supabase.co";
+// 這是「公開金鑰」，設計上可以放在網頁裡；資料靠登入與資料庫權限（RLS）保護。
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFsaG52eGR4a3Zia2dsdWxlam5mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1MjY5NTgsImV4cCI6MjExMTEwMjk1OH0.YitgpM5lZLWurn1-ZTVV9RAZCcvLknfc_eWauJJkPAo";
+const sb = supabase.createClient(SB_URL, SB_KEY);
+
+const $ = (s, el = document) => el.querySelector(s);
+const pad = n => String(n).padStart(2, "0");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const chips = (arr, cls = "", hit = null) => '<div class="chips">' + (arr || []).map(n => `<span class="chip ${cls} ${hit && hit.has(n) ? "hit" : ""}">${pad(n)}</span>`).join("") + "</div>";
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = "none", 3500);
+}
+function nums(str) { return (String(str).match(/\d+/g) || []).map(Number); }
+async function latestPeriod() {
+  const { data, error } = await sb.from("draws").select("period").order("period", { ascending: false }).limit(1);
+  if (error) throw error;
+  return data.length ? Number(data[0].period) : null;
+}
+
+/* ---------- 登入 ---------- */
+function renderLogin(msg) {
+  $("#app").innerHTML = `
+  <header><h1>賓果工具</h1></header>
+  <main>
+    <div class="card">
+      <h2>登入</h2>
+      <label>Email</label><input id="em" type="email" autocomplete="username">
+      <label>密碼（至少 6 碼）</label><input id="pw" type="password" autocomplete="current-password">
+      <div class="row"><button class="p" id="li">登入</button><button class="s" id="su">註冊</button></div>
+      <p class="muted" id="lm">${esc(msg || "第一次使用：先註冊，確認信箱後再登入。第一個登入的帳號會成為擁有者。")}</p>
+    </div>
+  </main>`;
+  $("#li").onclick = async () => {
+    const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
+    if (error) return $("#lm").textContent = "登入失敗：" + error.message;
+    boot();
+  };
+  $("#su").onclick = async () => {
+    const { error } = await sb.auth.signUp({ email: $("#em").value.trim(), password: $("#pw").value });
+    $("#lm").textContent = error ? "註冊失敗：" + error.message : "已送出。請到信箱點確認連結，再回來登入。";
+  };
+}
+
+/* ---------- 主畫面 ---------- */
+let tab = "pick";
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return renderLogin();
+  let { data: ok } = await sb.rpc("is_allowed");
+  if (!ok) { await sb.rpc("claim_owner"); ({ data: ok } = await sb.rpc("is_allowed")); }
+  if (!ok) { await sb.auth.signOut(); return renderLogin("這個帳號沒有權限。"); }
+  renderShell();
+}
+function renderShell() {
+  $("#app").innerHTML = `
+  <header><h1>賓果工具</h1><button id="lo">登出</button></header>
+  <main id="view"></main>
+  <nav>
+    <button data-t="pick">選號</button><button data-t="draw">開獎</button>
+    <button data-t="bet">下注</button><button data-t="score">成績</button>
+  </nav>`;
+  $("#lo").onclick = async () => { await sb.auth.signOut(); renderLogin(); };
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => { tab = b.dataset.t; show(); });
+  show();
+}
+function show() {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
+  ({ pick: viewPick, draw: viewDraw, bet: viewBet, score: viewScore })[tab]();
+}
+
+/* ---------- 選號 ---------- */
+async function viewPick() {
+  $("#view").innerHTML = `
+  <div class="note">提醒：開獎是隨機的，這些規則沒有可驗證的預測優勢；4 星每注的期望回收約 5 成。只用你願意輸掉的小額。</div>
+  <div class="card"><div class="row"><button class="p" id="calc">重新計算</button><button class="s" id="logp">登記本期選號</button></div>
+  <p class="muted">登記必須在開獎前做；那一期已有開獎資料就會被拒絕，避免事後補記。</p></div>
+  <div id="res" class="muted">計算中…</div>`;
+  $("#calc").onclick = viewPick;
+  $("#logp").onclick = async () => {
+    const { data, error } = await sb.rpc("log_picks");
+    toast(error ? error.message : `已登記第 ${data.target_period} 期（${data.logged} 筆）`);
+  };
+  const { data, error } = await sb.rpc("bingo_run");
+  if (error) return $("#res").textContent = "讀取失敗：" + error.message;
+  const sp = data.system_pick.numbers, r = data.t_rule;
+  const say = sp.map(pad).join(" ");
+  $("#res").innerHTML = `
+  <div class="card"><h2>下一期 ${data.system_pick.target_period} 系統選號（最新已有 ${data.t} 期）</h2>
+    ${chips(sp, "big")}
+    <p class="mono" id="say">${say}</p>
+    <div class="row"><button class="s" id="cp">複製「照著念」</button>
+    <select id="nt" style="width:auto;margin:0"><option value="2">拆 2 注</option><option value="3">拆 3 注</option><option value="4">拆 4 注</option><option value="5" selected>拆 5 注</option></select>
+    <button class="s" id="sp">拆成四星</button></div>
+    <div id="tk" class="mono muted"></div>
+    <p class="muted">拆組只是方便購買，不會改變期望值。</p></div>
+  <div class="card"><h2>T+1（${r.t1_period}）主力池 ${r.t1_pool.length} 顆</h2>${chips(r.t1_pool)}</div>
+  <div class="card"><h2>T+2（${r.t2_period}）主力池 ${r.t2_pool.length} 顆</h2>${chips(r.t2_pool)}</div>`;
+  $("#cp").onclick = async () => { try { await navigator.clipboard.writeText(say); toast("已複製"); } catch (e) { toast(say); } };
+  $("#sp").onclick = () => {
+    const n = Number($("#nt").value), out = [];
+    for (let i = 0; i < n; i++) {
+      const g = []; for (let k = 0; k < 4; k++) g.push(sp[(i * 2 + k) % sp.length]);
+      out.push(`第${i + 1}注：` + g.sort((a, b) => a - b).map(pad).join(" "));
+    }
+    $("#tk").innerHTML = out.map(esc).join("<br>");
+  };
+}
+
+/* ---------- 開獎 ---------- */
+async function viewDraw() {
+  let last = null; try { last = await latestPeriod(); } catch (e) {}
+  $("#view").innerHTML = `
+  <div class="card"><h2>輸入開獎</h2>
+    <label>期別</label><input id="dp" inputmode="numeric" value="${last ? last + 1 : ""}">
+    <label>20 個號碼（空格、逗號都可以，直接貼上）</label><textarea id="dn" rows="3"></textarea>
+    <button class="p" id="ds">儲存</button><p class="muted" id="dm"></p></div>
+  <div class="card"><h2>最近 10 期</h2><div id="dl" class="muted">讀取中…</div></div>`;
+  $("#ds").onclick = async () => {
+    const period = Number($("#dp").value.trim()), list = nums($("#dn").value);
+    const m = $("#dm"); m.className = "muted bad";
+    if (!period) return m.textContent = "請輸入期別";
+    if (list.length !== 20) return m.textContent = `需要 20 個號碼，目前 ${list.length} 個`;
+    if (new Set(list).size !== 20) return m.textContent = "有重複的號碼";
+    if (list.some(n => n < 1 || n > 80)) return m.textContent = "號碼必須在 1–80";
+    if (last && period !== last + 1) { if (!confirm(`最新是 ${last}，你輸入的是 ${period}，期別不連續。仍要儲存嗎？`)) return; }
+    const { error } = await sb.from("draws").insert({ period, numbers: list.sort((a, b) => a - b) });
+    if (error) return m.textContent = "儲存失敗：" + error.message;
+    toast("已儲存 " + period); viewDraw();
+  };
+  const { data } = await sb.from("draws").select("period,numbers").order("period", { ascending: false }).limit(10);
+  $("#dl").innerHTML = (data || []).map(d => `<div style="margin-bottom:8px"><b>${d.period}</b><div class="mono">${d.numbers.map(pad).join(" ")}</div></div>`).join("") || "（還沒有資料）";
+}
+
+/* ---------- 下注 ---------- */
+async function viewBet() {
+  let last = null; try { last = await latestPeriod(); } catch (e) {}
+  const budget = Number(store.get("budget", "0")) || 0;
+  $("#view").innerHTML = `
+  <div class="card"><h2>新增下注</h2>
+    <label>期別</label><input id="bp" inputmode="numeric" value="${last ? last + 1 : ""}">
+    <label>號碼（1–10 個）</label><input id="bn" placeholder="例如 04 24 33 76">
+    <label>金額</label><input id="bs" inputmode="numeric" value="25">
+    <button class="p" id="ba">新增</button></div>
+  <div class="card"><h2>每日預算上限（只存在這支手機）</h2>
+    <div class="row"><input id="bb" inputmode="numeric" value="${budget || ""}" placeholder="例如 500" style="flex:1;margin:0"><button class="s" id="bbs">設定</button></div>
+    <p id="bt" class="muted"></p></div>
+  <div class="card"><h2>紀錄</h2><div id="bl" class="muted">讀取中…</div></div>`;
+  $("#bbs").onclick = () => { store.set("budget", String(Number($("#bb").value) || 0)); viewBet(); };
+  $("#ba").onclick = async () => {
+    const period = Number($("#bp").value.trim()), list = [...new Set(nums($("#bn").value))], stake = Number($("#bs").value);
+    if (!period || !list.length || list.length > 10 || list.some(n => n < 1 || n > 80) || !(stake > 0)) return toast("請檢查期別、號碼（1–10 個、1–80）和金額");
+    const { error } = await sb.from("bets").insert({ period, numbers: list.sort((a, b) => a - b), stake });
+    if (error) return toast("失敗：" + error.message);
+    toast("已新增"); viewBet();
+  };
+  const { data: bets, error } = await sb.from("bets").select("*").order("created_at", { ascending: false }).limit(60);
+  if (error) return $("#bl").textContent = "讀取失敗：" + error.message;
+  const periods = [...new Set(bets.map(b => b.period))];
+  const dmap = {};
+  if (periods.length) {
+    const { data: ds } = await sb.from("draws").select("period,numbers").in("period", periods);
+    (ds || []).forEach(d => dmap[d.period] = new Set(d.numbers));
+  }
+  const today = new Date().toLocaleDateString();
+  const todaySum = bets.filter(b => new Date(b.created_at).toLocaleDateString() === today).reduce((s, b) => s + Number(b.stake), 0);
+  $("#bt").innerHTML = `今天已下注 <b>${todaySum}</b> 元` + (budget ? `（上限 ${budget}）` : "") + (budget && todaySum >= budget ? ' <b class="bad">已達上限，今天先停。</b>' : budget && todaySum >= budget * 0.8 ? ' <b class="bad">接近上限。</b>' : "");
+  let stakeSum = 0, paySum = 0;
+  const rows = bets.map(b => {
+    const d = dmap[b.period], hits = d ? b.numbers.filter(n => d.has(n)).length : null;
+    if (d) { stakeSum += Number(b.stake); paySum += Number(b.payout || 0); }
+    return `<tr><td>${b.period}</td><td>${chips(b.numbers, "", d)}</td><td>${hits === null ? "待開獎" : "中 " + hits}</td>
+      <td>${b.stake}</td><td><input data-id="${b.id}" class="pay" inputmode="numeric" value="${b.payout ?? ""}" placeholder="獎金" style="width:70px;margin:0;padding:6px"></td>
+      <td><button class="s del" data-id="${b.id}">刪</button></td></tr>`;
+  }).join("");
+  const net = paySum - stakeSum;
+  $("#bl").innerHTML = `<p>已開獎合計：花 ${stakeSum}、獎金 ${paySum}，淨 <b class="${net < 0 ? "bad" : "ok"}">${net}</b> 元</p>
+    <table><tr><th>期別</th><th>號碼</th><th>結果</th><th>金額</th><th>獎金</th><th></th></tr>${rows || ""}</table>${bets.length ? "" : "（還沒有紀錄）"}`;
+  document.querySelectorAll(".pay").forEach(i => i.onchange = async () => {
+    const v = i.value.trim() === "" ? null : Number(i.value);
+    const { error } = await sb.from("bets").update({ payout: v }).eq("id", i.dataset.id);
+    toast(error ? "失敗：" + error.message : "已更新"); viewBet();
+  });
+  document.querySelectorAll(".del").forEach(b => b.onclick = async () => {
+    if (!confirm("刪除這筆紀錄？")) return;
+    await sb.from("bets").delete().eq("id", b.dataset.id); viewBet();
+  });
+}
+
+/* ---------- 成績 ---------- */
+async function viewScore() {
+  $("#view").innerHTML = `
+  <div class="note">隨機的期望值就是「期望命中」。差距在 ±2 個標準差（z）以內，視為跟隨機沒有差別。這裡只算開獎前登記過的選號。</div>
+  <div class="card"><h2>各規則累積成績</h2><div id="sc" class="muted">讀取中…</div></div>`;
+  const { data, error } = await sb.from("rule_scoreboard").select("*").order("name");
+  if (error) return $("#sc").textContent = "讀取失敗：" + error.message;
+  const rows = (data || []).map(r => {
+    const diff = Number(r.hits) - Number(r.expected), sd = Math.sqrt(Number(r.variance)), z = sd > 0 ? diff / sd : 0;
+    return `<tr><td>${esc(r.name)} v${r.version}${r.kind === "pool" ? "（池）" : ""}</td><td>${r.periods}</td><td>${r.hits}</td><td>${Number(r.expected).toFixed(1)}</td><td class="${Math.abs(z) >= 2 ? "ok" : ""}">${z.toFixed(2)}</td></tr>`;
+  }).join("");
+  $("#sc").innerHTML = rows ? `<table><tr><th>規則</th><th>期數</th><th>命中</th><th>期望</th><th>z</th></tr>${rows}</table>` : "還沒有登記紀錄。每期開獎前，在「選號」頁按「登記本期選號」。";
+}
+
+boot();
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") renderLogin(); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
