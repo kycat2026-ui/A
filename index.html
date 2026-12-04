@@ -65,6 +65,21 @@ function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.style.display = "block";
   clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = "none", 3500);
 }
+/* 期別 → 開獎時間（台灣時間）。規則：每天 203 期，07:05 起每 5 分鐘一期；以 115068209＝12/03 07:05 為基準。已用試算表 5 個點核對。 */
+const T_BASE = 115068209, T_DAY0 = Date.UTC(2026, 11, 3);
+function periodTime(p) {
+  const d = Math.floor((p - T_BASE) / 203), s = (p - T_BASE) - d * 203, mins = 7 * 60 + 5 + s * 5;
+  const dt = new Date(T_DAY0 + d * 864e5);
+  const Y = dt.getUTCFullYear(), M = pad(dt.getUTCMonth() + 1), D = pad(dt.getUTCDate()), hm = pad(Math.floor(mins / 60)) + ":" + pad(mins % 60);
+  return { md: M + "/" + D, hm, iso: `${Y}-${M}-${D}T${hm}:00+08:00` };
+}
+const fmtT = p => { const t = periodTime(p); return t.md + " " + t.hm; };
+function tstr(row) {
+  if (row.drawn_at) {
+    try { const f = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(row.drawn_at)); return f.replace(",", ""); } catch (e) {}
+  }
+  return fmtT(row.period);
+}
 function nums(str) { return (String(str).match(/\d+/g) || []).map(Number); }
 async function latestPeriod() {
   const { data, error } = await sb.from("draws").select("period").order("period", { ascending: false }).limit(1);
@@ -140,7 +155,8 @@ async function viewPick() {
   const sp = data.system_pick.numbers, r = data.t_rule;
   const say = sp.map(pad).join(" ");
   $("#res").innerHTML = `
-  <div class="card"><h2>下一期 ${data.system_pick.target_period} 系統選號（最新已有 ${data.t} 期）</h2>
+  <div class="card"><h2>下一期 ${data.system_pick.target_period}（約 ${fmtT(data.system_pick.target_period)} 開獎）系統選號</h2>
+    <p class="muted" style="margin:0 0 8px">最新已有第 ${data.t} 期（${fmtT(data.t)}）。時間為推算值。</p>
     ${chips(sp, "big")}
     <p class="mono" id="say">${say}</p>
     <div class="row"><button class="s" id="cp">複製「照著念」</button>
@@ -148,8 +164,8 @@ async function viewPick() {
     <button class="s" id="sp">拆成四星</button></div>
     <div id="tk" class="mono muted"></div>
     <p class="muted">拆組只是方便購買，不會改變期望值。</p></div>
-  <div class="card"><h2>T+1（${r.t1_period}）主力池 ${r.t1_pool.length} 顆</h2>${chips(r.t1_pool)}</div>
-  <div class="card"><h2>T+2（${r.t2_period}）主力池 ${r.t2_pool.length} 顆</h2>${chips(r.t2_pool)}</div>`;
+  <div class="card"><h2>T+1（${r.t1_period}，約 ${fmtT(r.t1_period)}）主力池 ${r.t1_pool.length} 顆</h2>${chips(r.t1_pool)}</div>
+  <div class="card"><h2>T+2（${r.t2_period}，約 ${fmtT(r.t2_period)}）主力池 ${r.t2_pool.length} 顆</h2>${chips(r.t2_pool)}</div>`;
   $("#cp").onclick = async () => { try { await navigator.clipboard.writeText(say); toast("已複製"); } catch (e) { toast(say); } };
   $("#sp").onclick = () => {
     const n = Number($("#nt").value), out = [];
@@ -178,12 +194,22 @@ async function viewDraw() {
     if (new Set(list).size !== 20) return m.textContent = "有重複的號碼";
     if (list.some(n => n < 1 || n > 80)) return m.textContent = "號碼必須在 1–80";
     if (last && period !== last + 1) { if (!confirm(`最新是 ${last}，你輸入的是 ${period}，期別不連續。仍要儲存嗎？`)) return; }
-    const { error } = await sb.from("draws").insert({ period, numbers: list.sort((a, b) => a - b) });
+    const { error } = await sb.from("draws").insert({ period, numbers: list.sort((a, b) => a - b), drawn_at: periodTime(period).iso });
     if (error) return m.textContent = "儲存失敗：" + error.message;
     toast("已儲存 " + period); viewDraw();
   };
-  const { data } = await sb.from("draws").select("period,numbers").order("period", { ascending: false }).limit(10);
-  $("#dl").innerHTML = (data || []).map(d => `<div style="margin-bottom:8px"><b>${d.period}</b><div class="mono">${d.numbers.map(pad).join(" ")}</div></div>`).join("") || "（還沒有資料）";
+  const { data } = await sb.from("draws").select("period,numbers,drawn_at").order("period", { ascending: false }).limit(31);
+  const rows = data || [];
+  $("#dl").innerHTML = (rows.length ? '<p class="muted" style="margin-top:0">綠色號碼＝上一期也開出（連莊）。小＝01–40、大＝41–80。</p>' : "") +
+    rows.slice(0, 30).map((d, i) => {
+      const prev = rows[i + 1] ? new Set(rows[i + 1].numbers) : null;
+      const n = d.numbers, odd = n.filter(x => x % 2).length, small = n.filter(x => x <= 40).length;
+      const rep = prev ? n.filter(x => prev.has(x)).length : null, sum = n.reduce((a, b) => a + b, 0);
+      return `<div style="margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)">
+        <div class="row" style="justify-content:space-between"><b>${d.period}</b><span class="muted">${esc(tstr(d))}</span></div>
+        ${chips(n, "", prev)}
+        <div class="muted" style="margin-top:4px">單 ${odd}／雙 ${20 - odd}　小 ${small}／大 ${20 - small}　連莊 ${rep === null ? "－" : rep} 顆　和值 ${sum}</div></div>`;
+    }).join("") || "（還沒有資料）";
 }
 
 /* ---------- 下注 ---------- */
@@ -223,7 +249,7 @@ async function viewBet() {
   const rows = bets.map(b => {
     const d = dmap[b.period], hits = d ? b.numbers.filter(n => d.has(n)).length : null;
     if (d) { stakeSum += Number(b.stake); paySum += Number(b.payout || 0); }
-    return `<tr><td>${b.period}</td><td>${chips(b.numbers, "", d)}</td><td>${hits === null ? "待開獎" : "中 " + hits}</td>
+    return `<tr><td>${b.period}<div class="muted">${fmtT(b.period)}</div></td><td>${chips(b.numbers, "", d)}</td><td>${hits === null ? "待開獎" : "中 " + hits}</td>
       <td>${b.stake}</td><td><input data-id="${b.id}" class="pay" inputmode="numeric" value="${b.payout ?? ""}" placeholder="獎金" style="width:70px;margin:0;padding:6px"></td>
       <td><button class="s del" data-id="${b.id}">刪</button></td></tr>`;
   }).join("");
