@@ -282,17 +282,28 @@ async function viewScore() {
   $("#view").innerHTML = `
   <div class="note">隨機的期望值就是「期望命中」。差距在 ±2 個標準差（z）以內，視為跟隨機沒有差別。這裡只算開獎前登記過的選號。</div>
   ${BT_CARD}<div class="card"><h2>各規則累積成績</h2><div id="sc" class="muted">讀取中…</div></div>`;
-  const { data, error } = await sb.from("rule_scoreboard").select("*").order("name");
-  if (error) return $("#sc").textContent = "讀取失敗：" + error.message;
-  const rows = (data || []).map(r => {
-    const diff = Number(r.hits) - Number(r.expected), sd = Math.sqrt(Number(r.variance)), z = sd > 0 ? diff / sd : 0;
-    return `<tr><td>${esc(r.name)} v${r.version}${r.kind === "pool" ? "（池）" : ""}</td><td>${r.periods}</td><td>${r.hits}</td><td>${Number(r.expected).toFixed(1)}</td><td class="${Math.abs(z) >= 2 ? "ok" : ""}">${z.toFixed(2)}</td></tr>`;
-  }).join("");
-  $("#sc").innerHTML = rows ? `<table><tr><th>規則</th><th>期數</th><th>命中</th><th>期望</th><th>z</th></tr>${rows}</table>` : "還沒有登記紀錄。每期開獎前，在「選號」頁按「登記本期選號」。";
+  const [sbq, rsq] = await Promise.all([sb.from("rule_scoreboard").select("*").order("name"), sb.from("rule_sets").select("id,name,version,active")]);
+  if (sbq.error) return $("#sc").textContent = "讀取失敗：" + sbq.error.message;
+  const act = {}; (rsq.data || []).forEach(x => act[x.name + "|" + x.version] = x);
+  const mode = window.__sm || "on";
+  const draw = () => {
+    const rows = (sbq.data || []).filter(r => { const a = (act[r.name + "|" + r.version] || {}).active; return mode === "all" || (mode === "on" ? a : !a); }).map(r => {
+      const x = act[r.name + "|" + r.version] || {}, diff = Number(r.hits) - Number(r.expected), sd = Math.sqrt(Number(r.variance)), z = sd > 0 ? diff / sd : 0;
+      return `<tr><td>${esc(r.name)} v${r.version}${r.kind === "pool" ? "（池）" : ""}</td><td>${r.periods}</td><td>${r.hits}</td><td>${Number(r.expected).toFixed(1)}</td><td class="${Math.abs(z) >= 2 ? "ok" : ""}">${z.toFixed(2)}</td><td><button class="s tg" data-id="${x.id}" data-a="${x.active ? 1 : 0}">${x.active ? "停用" : "啟用"}</button></td></tr>`;
+    }).join("");
+    $("#sc").innerHTML = `<div class="row" style="margin-bottom:8px">${[["on", "啟用中"], ["off", "未啟用"], ["all", "全部"]].map(([k, t]) => `<button class="${mode === k ? "p" : "s"} sm" data-m="${k}">${t}</button>`).join("")}</div>` +
+      (rows ? `<table><tr><th>規則</th><th>期數</th><th>命中</th><th>期望</th><th>z</th><th></th></tr>${rows}</table>` : "這個分類沒有規則，或還沒有登記紀錄。每期開獎前，在「選號」頁按「登記本期選號」。");
+    document.querySelectorAll(".sm").forEach(b => b.onclick = () => { window.__sm = b.dataset.m; viewScore(); });
+    document.querySelectorAll(".tg").forEach(b => b.onclick = async () => {
+      const { error } = await sb.from("rule_sets").update({ active: b.dataset.a !== "1" }).eq("id", b.dataset.id);
+      toast(error ? error.message : "已更新"); viewScore();
+    });
+  };
+  draw();
   const mx = await sb.from("draws").select("period").order("period", { ascending: false }).limit(1);
   const last = mx.data && mx.data[0] ? mx.data[0].period : 0;
   const ps = await sb.from("pick_scores").select("target_period,name,version,size,hits,expected").lte("target_period", last).order("target_period", { ascending: false }).limit(60);
-  const pr = (ps.data || []).map(r => `<tr><td>${r.target_period}<br><span class="muted">${fmtT(r.target_period)}</span></td><td>${esc(r.name)} v${r.version}</td><td><b>${r.hits}</b> / ${r.size}</td><td>${Number(r.expected).toFixed(1)}</td></tr>`).join("");
+  const pr = (ps.data || []).filter(r => { const a = (act[r.name + "|" + r.version] || {}).active; return mode === "all" || (mode === "on" ? a : !a); }).map(r => `<tr><td>${r.target_period}<br><span class="muted">${fmtT(r.target_period)}</span></td><td>${esc(r.name)} v${r.version}</td><td><b>${r.hits}</b> / ${r.size}</td><td>${Number(r.expected).toFixed(1)}</td></tr>`).join("");
   $("#sc").insertAdjacentHTML("afterend", `<h2 style="margin-top:14px">每期命中幾顆</h2>` + (pr ? `<table><tr><th>期別</th><th>規則</th><th>命中／選號數</th><th>期望</th></tr>${pr}</table>` : `<p class="muted">已開獎且登記過的期別會顯示在這裡，例如「3 / 10」＝選 10 顆中 3 顆。</p>`));
 }
 
