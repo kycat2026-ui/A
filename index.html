@@ -289,6 +289,11 @@ async function viewScore() {
     return `<tr><td>${esc(r.name)} v${r.version}${r.kind === "pool" ? "（池）" : ""}</td><td>${r.periods}</td><td>${r.hits}</td><td>${Number(r.expected).toFixed(1)}</td><td class="${Math.abs(z) >= 2 ? "ok" : ""}">${z.toFixed(2)}</td></tr>`;
   }).join("");
   $("#sc").innerHTML = rows ? `<table><tr><th>規則</th><th>期數</th><th>命中</th><th>期望</th><th>z</th></tr>${rows}</table>` : "還沒有登記紀錄。每期開獎前，在「選號」頁按「登記本期選號」。";
+  const mx = await sb.from("draws").select("period").order("period", { ascending: false }).limit(1);
+  const last = mx.data && mx.data[0] ? mx.data[0].period : 0;
+  const ps = await sb.from("pick_scores").select("target_period,name,version,size,hits,expected").lte("target_period", last).order("target_period", { ascending: false }).limit(60);
+  const pr = (ps.data || []).map(r => `<tr><td>${r.target_period}<br><span class="muted">${fmtT(r.target_period)}</span></td><td>${esc(r.name)} v${r.version}</td><td><b>${r.hits}</b> / ${r.size}</td><td>${Number(r.expected).toFixed(1)}</td></tr>`).join("");
+  $("#sc").insertAdjacentHTML("afterend", `<h2 style="margin-top:14px">每期命中幾顆</h2>` + (pr ? `<table><tr><th>期別</th><th>規則</th><th>命中／選號數</th><th>期望</th></tr>${pr}</table>` : `<p class="muted">已開獎且登記過的期別會顯示在這裡，例如「3 / 10」＝選 10 顆中 3 顆。</p>`));
 }
 
 boot();
