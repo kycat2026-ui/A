@@ -280,7 +280,7 @@ async function viewBet() {
 /* ---------- 成績 ---------- */
 async function viewScore() {
   $("#view").innerHTML = `
-  <div class="note">隨機的期望值就是「期望命中」。差距在 ±2 個標準差（z）以內，視為跟隨機沒有差別。這裡只算開獎前登記過的選號。</div>
+  <div class="note"><b>怎麼看這張表</b><br>期數：這條規則登記過幾期。<br>命中：每期選的號碼，開出來的顆數加總。<br>期望：每顆球每期有 25% 機率開出，所以「期望 = 選號總顆數 × 0.25」。<br>z：（命中 − 期望）÷ 隨機會有的波動。數字越大代表比隨機多中越多，但<b>期數少時 z 會亂跳</b>，要幾百期以上才有意義；在 ±2 以內都當作跟隨機沒差別。<br>例：系統選號 2 期各選 10 顆＝20 顆，期望 20×0.25＝5，實際命中 10，z＝(10−5)÷1.94＝2.58。這只是 2 期的運氣。<br>這裡只算開獎前登記過的選號。</div>
   ${BT_CARD}<div class="card"><h2>各規則累積成績</h2><div id="sc" class="muted">讀取中…</div></div>`;
   const [sbq, rsq] = await Promise.all([sb.from("rule_scoreboard").select("*").order("name"), sb.from("rule_sets").select("id,name,version,active")]);
   if (sbq.error) return $("#sc").textContent = "讀取失敗：" + sbq.error.message;
