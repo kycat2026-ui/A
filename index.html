@@ -151,7 +151,7 @@ const BT_CARD = `<div class="card"><h2>規則有效嗎？（2026 全年 61,509 �
 /* ---------- 選號 ---------- */
 async function viewPick() {
   $("#view").innerHTML = `
-  <div class="note">提醒：開獎是隨機的，這些規則沒有可驗證的預測優勢；4 星每注的期望回收約 5 成。只用你願意輸掉的小額。</div>
+  <div class="note" style="border-left:4px solid #e0a000"><b>⚠ 無預測優勢</b>　用 2026 全年 61,509 期回測：負一、隔期交集、三期交集、連莊、冷熱、頻率前10 的下一期命中率全是 25%±0.2%（隨機 25%），和值、時段也無規律。下面的選號只是方便挑號，<b>跟亂選期望值一樣</b>（4 星每注回收約 5 成）。不要因近期手氣加大注額，只用願意輸掉的小額。</div>
   <div class="card"><div class="row"><button class="p" id="calc">重新計算</button><button class="s" id="logp">登記本期選號</button></div>
   <p class="muted">登記必須在開獎前做；那一期已有開獎資料就會被拒絕，避免事後補記。</p></div>${BT_CARD}
   <div id="res" class="muted">計算中…</div>`;
@@ -166,7 +166,7 @@ async function viewPick() {
   const say = sp.map(pad).join(" ");
   $("#res").innerHTML = `
   <div class="card"><h2>下一期 ${data.system_pick.target_period}（約 ${fmtT(data.system_pick.target_period)} 開獎）系統選號</h2>
-    <p class="muted" style="margin:0 0 8px">最新已有第 ${data.t} 期（${fmtT(data.t)}）。時間為推算值。</p>
+    <p class="muted" style="margin:0 0 8px"><b>（無預測優勢，僅供挑號）</b>最新已有第 ${data.t} 期（${fmtT(data.t)}）。時間為推算值。</p>
     ${chips(sp, "big")}
     <p class="mono" id="say">${say}</p>
     <div class="row"><button class="s" id="cp">複製「照著念」</button>
