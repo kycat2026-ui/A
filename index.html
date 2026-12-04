@@ -138,12 +138,22 @@ function show() {
   ({ pick: viewPick, draw: viewDraw, bet: viewBet, score: viewScore })[tab]();
 }
 
+const BT_CARD = `<div class="card"><h2>規則有效嗎？（2026 全年 61,509 期回測）</h2>
+<table><tr><th>規則</th><th>下一期命中</th><th>z</th></tr>
+<tr><td>負一池</td><td>24.96%</td><td>-0.82</td></tr>
+<tr><td>隔期交集</td><td>24.89%</td><td>-1.43</td></tr>
+<tr><td>三期交集</td><td>24.64%</td><td>-2.30</td></tr>
+<tr><td>連莊</td><td>25.10%</td><td>1.31</td></tr>
+<tr><td>六期未開(AB-B)</td><td>24.90%</td><td>-2.07</td></tr>
+<tr><td>近30期最冷20%</td><td>25.01%</td><td>0.18</td></tr>
+<tr><td>近30期最熱20%</td><td>25.05%</td><td>1.32</td></tr></table>
+<p class="muted">隨機基準 25%。全部等於隨機：選哪些號碼期望值都一樣（約回收 51%）。時段、和值也無規律。<b>本系統的用處是記帳與驗證，不是預測。</b></p></div>`;
 /* ---------- 選號 ---------- */
 async function viewPick() {
   $("#view").innerHTML = `
   <div class="note">提醒：開獎是隨機的，這些規則沒有可驗證的預測優勢；4 星每注的期望回收約 5 成。只用你願意輸掉的小額。</div>
   <div class="card"><div class="row"><button class="p" id="calc">重新計算</button><button class="s" id="logp">登記本期選號</button></div>
-  <p class="muted">登記必須在開獎前做；那一期已有開獎資料就會被拒絕，避免事後補記。</p></div>
+  <p class="muted">登記必須在開獎前做；那一期已有開獎資料就會被拒絕，避免事後補記。</p></div>${BT_CARD}
   <div id="res" class="muted">計算中…</div>`;
   $("#calc").onclick = viewPick;
   $("#logp").onclick = async () => {
@@ -271,7 +281,7 @@ async function viewBet() {
 async function viewScore() {
   $("#view").innerHTML = `
   <div class="note">隨機的期望值就是「期望命中」。差距在 ±2 個標準差（z）以內，視為跟隨機沒有差別。這裡只算開獎前登記過的選號。</div>
-  <div class="card"><h2>各規則累積成績</h2><div id="sc" class="muted">讀取中…</div></div>`;
+  ${BT_CARD}<div class="card"><h2>各規則累積成績</h2><div id="sc" class="muted">讀取中…</div></div>`;
   const { data, error } = await sb.from("rule_scoreboard").select("*").order("name");
   if (error) return $("#sc").textContent = "讀取失敗：" + error.message;
   const rows = (data || []).map(r => {
